@@ -30,8 +30,8 @@ Already in repo at [`skills/biomate/`](../../skills/biomate/):
 
 ## Description
 
-> BioMate is an execution engine for bioinformatics: 2,455 indexed workflows
-> across 34 biological domains (RNA-seq/WGS, CryoSPARC, AlphaFold/ESMFold,
+> BioMate is an execution engine for bioinformatics: 4,200+ indexed workflows
+> across 42 biomedical domains (RNA-seq/WGS, CryoSPARC, AlphaFold/ESMFold,
 > OpenMM, GROMACS, Vina, Bioconductor, custom drug-discovery pipelines),
 > running on BioMate cloud with GPU support, QC gates, and FDA-formatted
 > methods reports.

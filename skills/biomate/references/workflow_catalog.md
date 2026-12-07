@@ -1,6 +1,6 @@
 # Top Workflows in the BioMate Catalog
 
-This is a shortlist for fast retrieval — pick a workflow_id from here directly instead of calling `search_workflow` when the user's intent clearly matches one of these. For the full 2,455-workflow catalog use `search_workflow`.
+This is a shortlist for fast retrieval — pick a workflow_id from here directly instead of calling `search_workflow` when the user's intent clearly matches one of these. For the full 4,200+-workflow catalog use `search_workflow`.
 
 ## Drug discovery (61 workflows)
 
@@ -80,4 +80,4 @@ This is a shortlist for fast retrieval — pick a workflow_id from here directly
 
 ## When in doubt
 
-Call `search_workflow(query=<user's verbatim phrase>, limit=5)` — the catalog has 2,455 workflows across 34 domains and the routing model is well-tuned. The list above is **fast-path memorization**, not exhaustive.
+Call `search_workflow(query=<user's verbatim phrase>, limit=5)` — the catalog has 4,200+ workflows across 42 biomedical domains and the routing model is well-tuned. The list above is **fast-path memorization**, not exhaustive.

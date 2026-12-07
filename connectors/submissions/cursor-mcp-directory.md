@@ -19,7 +19,7 @@ Target: https://cursor.directory/mcp (submission form)
 
 > **BioMate** runs real bioinformatics from Cursor's chat panel: RNA-seq pipeline, WGS variant-calling pipeline, CryoSPARC, AlphaFold, ADMET screens, PBPK, OpenMM — on BioMate cloud with GPU support, with QC gates and FDA-formatted methods reports.
 >
-> 2,455 indexed workflows across 34 biological domains. Same execution engine as biomate.ai/runs.
+> 4,200+ indexed workflows across 42 biomedical domains. Same execution engine as biomate.ai/runs.
 >
 > ### Install
 >
