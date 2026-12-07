@@ -42,6 +42,22 @@ def local_only_tool_names() -> FrozenSet[str]:
     return frozenset(t.name for t in tools_manifest.TOOL_SCHEMAS if t.local_only)
 
 
+def hostless_local_tool_names() -> FrozenSet[str]:
+    """Local-only tools that take no caller-supplied host, so have no SSRF surface.
+
+    The Benchling tools reach a tenant named by this process's own
+    ``BENCHLING_API_URL``; nothing in the tool arguments becomes a request target,
+    so there is no host for :func:`check_instrument_host` to validate. Derived
+    from the manifest's ``backend_path`` so a new tool cannot silently opt itself
+    out of the host check — anything else still goes through it.
+    """
+    return frozenset(
+        t.name
+        for t in tools_manifest.TOOL_SCHEMAS
+        if t.local_only and t.backend_path.startswith("local:benchling/")
+    )
+
+
 def grantable_scopes() -> FrozenSet[str]:
     """Scopes this endpoint advertises and grants."""
     scopes = frozenset(SCOPES)
@@ -86,7 +102,15 @@ def check_instrument_host(host: Any) -> None:
 
 
 def check_instrument_call(name: str, arguments: dict[str, Any]) -> None:
-    """Validate every host a local-only tool call would contact."""
+    """Validate every host a local-only tool call would contact.
+
+    Tools in :func:`hostless_local_tool_names` contact only the tenant configured
+    in this process's environment, so there is no caller-supplied host to check.
+    Everything else must name an allowlisted host, and an unrecognised tool falls
+    through to the ``robot_ip`` check, which rejects it.
+    """
+    if name in hostless_local_tool_names():
+        return
     if name == "list_instruments":
         ips = arguments.get("ips") or []
         if not isinstance(ips, list):

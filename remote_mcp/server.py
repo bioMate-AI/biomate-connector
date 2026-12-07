@@ -48,6 +48,12 @@ _TOOL_SCOPES: dict[str, str] = {
     "list_instruments": "instruments:control",
     "get_instrument_status": "instruments:control",
     "run_instrument_protocol": "instruments:control",
+    # Benchling ELN/LIMS tools are tier-4 local-only lab-systems tools governed
+    # by the same opt-in policy as the instruments, so they share its dedicated
+    # scope rather than minting a new one that default grants would have to learn.
+    "benchling_pull_samples": "instruments:control",
+    "benchling_pull_entry": "instruments:control",
+    "benchling_push_results": "instruments:control",
     "get_workflow_spec": "workflows:search",
     "get_run": "runs:read",
     "watch_run": "runs:read",

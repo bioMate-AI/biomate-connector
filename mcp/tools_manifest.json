@@ -83,6 +83,51 @@
       }
     },
     {
+      "name": "identify_targets",
+      "title": "Identify Drug Targets",
+      "description": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate. Returns targets ranked with confidence tiers (corroborated = AND-corroborated across >=2 channels; nominated = >=1) and per-channel provenance. Provide disease_id (an EFO/MONDO id, e.g. MONDO_0005105 = melanoma) to enable the genetics channel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Indication / what targets to find."
+          },
+          "disease_id": {
+            "type": "string",
+            "description": "EFO or MONDO id for the OpenTargets genetics channel (e.g. MONDO_0005105)."
+          },
+          "candidate_targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional gene symbols to score/seed."
+          },
+          "use_llm": {
+            "type": "boolean",
+            "description": "Add an LLM-reasoned evidence channel (default false).",
+            "default": false
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Max targets to return (default 25).",
+            "default": 25
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "title": "Identify Drug Targets",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "get_workflow_spec",
       "title": "Get Workflow Spec",
       "description": "Return the full specification for a workflow: required + optional parameters (with types and allowed values), default QC profile and thresholds, expected input files, estimated cost and runtime, and any license requirements. Call this before run_workflow when the user wants explicit parameter control.",
@@ -838,6 +883,115 @@
         "idempotentHint": false,
         "openWorldHint": true
       }
+    },
+    {
+      "name": "benchling_pull_samples",
+      "title": "Pull Samples from Benchling",
+      "description": "Pull samples from your lab's Benchling inventory and return them ready to feed into a BioMate workflow. Use this when the user says things like 'pull my samples from Benchling', 'screen the compounds in Benchling plate PLT-204', or 'run ADMET on the compounds from my Benchling inventory'.\n\nSearches by free text (name or barcode) and/or by sample schema, then maps each sample's Benchling fields onto BioMate's compound input shape (`benchling_id`, `name`, `smiles`, `batch`, `concentration_mM`, `plate_barcode`, `well`).\n\n**Returns** `{samples, count, workflow_inputs, matched}`. Pass `workflow_inputs` straight into `biomate_session(inputs=...)` or `run_workflow(params=...)`.\n\nRequires the Benchling tenant and API key in this MCP server's environment (`BENCHLING_API_URL`, `BENCHLING_API_KEY`). If they are unset the tool says so and returns nothing \u2014 it never invents samples. A successful search that matched nothing returns `matched: false` with an empty list, which is distinct from the `BENCHLING_UNREACHABLE` / `BENCHLING_AUTH_FAILED` error codes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Free-text search over sample name and barcode (e.g. 'BM-104', 'PLT-204', 'liver microsome batch 7'). Omit to list the inventory."
+          },
+          "schema_id": {
+            "type": "string",
+            "description": "Benchling sample/entity schema ID to restrict the search to one sample type (e.g. only small molecules). Find it in Benchling's schema settings."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 50,
+            "description": "Maximum samples to return (1-500)."
+          }
+        }
+      },
+      "annotations": {
+        "title": "Pull Samples from Benchling",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "benchling_pull_entry",
+      "title": "Pull Benchling Notebook Entry",
+      "description": "Read the experimental context out of a Benchling notebook entry (ELN) so a BioMate run can be set up from what the scientist actually wrote down. Use this for 'what does my Benchling entry say', 'set up the analysis described in entry etr-123', or 'find my Benchling entry about the June hERG study'.\n\nThree modes:\n\u2022 `entry_id` given \u2014 returns that entry's plain-text day notes plus its name, and (with `sample_schema_id`) the matching sample inventory mapped to workflow inputs.\n\u2022 `query` given \u2014 full-text search across entries; returns id + name + date so you can call again with the chosen `entry_id`.\n\u2022 neither \u2014 lists the most recent entries, labelled as such, so the user can pick one.\n\nRequires `BENCHLING_API_URL` and `BENCHLING_API_KEY` in this MCP server's environment; fails closed with those names if they are missing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "description": "Benchling entry ID (e.g. 'etr-a1b2c3'). Takes precedence over `query`."
+          },
+          "query": {
+            "type": "string",
+            "description": "Full-text search over notebook entries when the entry ID is unknown."
+          },
+          "sample_schema_id": {
+            "type": "string",
+            "description": "With `entry_id`: also pull the inventory for this sample schema and map it to BioMate workflow inputs, so one call yields both context and inputs."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "description": "Maximum entries to return in search/list mode (1-100)."
+          }
+        }
+      },
+      "annotations": {
+        "title": "Pull Benchling Notebook Entry",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "benchling_push_results",
+      "title": "Write Results Back to Benchling",
+      "description": "Write a BioMate run's results back into Benchling as assay-result rows \u2014 closing the loop so the ELN of record holds the computed numbers. Use this for 'write the results back to Benchling', 'log these ADMET scores in Benchling', or 'attach the run to my notebook entry'.\n\n**Two-step guardrail, same as run_instrument_protocol.** Called with `confirm=false` (the DEFAULT) it is a DRY RUN: it returns the exact rows and the exact Benchling field names that WOULD be created, after applying `field_mapping`, and writes nothing. Review the mapping \u2014 a wrong field name creates junk rows in a system of record \u2014 then call again with `confirm=true` to create them.\n\n`assay_schema_id` must be the Benchling assay-result schema ID these rows belong to (from Benchling's schema settings); rows whose keys do not exist on that schema are rejected by Benchling, which this tool reports as `BENCHLING_API_ERROR` rather than pretending the write succeeded. Pass `entry_id` to link the rows to a notebook entry.\n\nRequires `BENCHLING_API_URL` and `BENCHLING_API_KEY` in this MCP server's environment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assay_schema_id": {
+            "type": "string",
+            "description": "Benchling assay-result schema ID the rows are written against."
+          },
+          "rows": {
+            "type": "array",
+            "description": "Result rows as {field_name: value} objects \u2014 typically the rows of a BioMate output table (e.g. ranked_compounds.csv). Keys are Benchling field names after `field_mapping` is applied.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "entry_id": {
+            "type": "string",
+            "description": "Optional Benchling notebook entry to link the created results to."
+          },
+          "field_mapping": {
+            "type": "object",
+            "description": "Rename BioMate output columns to Benchling schema fields, e.g. {\"composite_score\": \"BioMate_Score\", \"herg_ic50_um\": \"hERG_IC50\"}. Unmapped keys are sent unchanged."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "MUST be true to actually create rows in Benchling. false (the default) returns a dry-run preview of the mapped rows and writes nothing."
+          }
+        },
+        "required": [
+          "assay_schema_id",
+          "rows"
+        ]
+      },
+      "annotations": {
+        "title": "Write Results Back to Benchling",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     }
   ],
   "anthropic": [
@@ -889,6 +1043,43 @@
           "domain": {
             "type": "string",
             "description": "Optional domain filter: transcriptomics, genomics, proteomics, drug_discovery, cryo_em, etc."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "identify_targets",
+      "description": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate. Returns targets ranked with confidence tiers (corroborated = AND-corroborated across >=2 channels; nominated = >=1) and per-channel provenance. Provide disease_id (an EFO/MONDO id, e.g. MONDO_0005105 = melanoma) to enable the genetics channel.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Indication / what targets to find."
+          },
+          "disease_id": {
+            "type": "string",
+            "description": "EFO or MONDO id for the OpenTargets genetics channel (e.g. MONDO_0005105)."
+          },
+          "candidate_targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional gene symbols to score/seed."
+          },
+          "use_llm": {
+            "type": "boolean",
+            "description": "Add an LLM-reasoned evidence channel (default false).",
+            "default": false
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Max targets to return (default 25).",
+            "default": 25
           }
         },
         "required": [
@@ -1429,6 +1620,46 @@
             "domain": {
               "type": "string",
               "description": "Optional domain filter: transcriptomics, genomics, proteomics, drug_discovery, cryo_em, etc."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "identify_targets",
+        "description": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate. Returns targets ranked with confidence tiers (corroborated = AND-corroborated across >=2 channels; nominated = >=1) and per-channel provenance. Provide disease_id (an EFO/MONDO id, e.g. MONDO_0005105 = melanoma) to enable the genetics channel.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Indication / what targets to find."
+            },
+            "disease_id": {
+              "type": "string",
+              "description": "EFO or MONDO id for the OpenTargets genetics channel (e.g. MONDO_0005105)."
+            },
+            "candidate_targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Optional gene symbols to score/seed."
+            },
+            "use_llm": {
+              "type": "boolean",
+              "description": "Add an LLM-reasoned evidence channel (default false).",
+              "default": false
+            },
+            "top_k": {
+              "type": "integer",
+              "description": "Max targets to return (default 25).",
+              "default": 25
             }
           },
           "required": [
@@ -2312,6 +2543,12 @@
       "streaming": false
     },
     {
+      "name": "identify_targets",
+      "method": "POST",
+      "path": "/api/target-id/identify",
+      "streaming": false
+    },
+    {
       "name": "get_workflow_spec",
       "method": "GET",
       "path": "/api/workflows/spec",
@@ -2441,6 +2678,24 @@
       "name": "run_instrument_protocol",
       "method": "POST",
       "path": "local:opentrons/run",
+      "streaming": false
+    },
+    {
+      "name": "benchling_pull_samples",
+      "method": "GET",
+      "path": "local:benchling/samples",
+      "streaming": false
+    },
+    {
+      "name": "benchling_pull_entry",
+      "method": "GET",
+      "path": "local:benchling/entry",
+      "streaming": false
+    },
+    {
+      "name": "benchling_push_results",
+      "method": "POST",
+      "path": "local:benchling/assay_results",
       "streaming": false
     }
   ]

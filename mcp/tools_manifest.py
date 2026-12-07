@@ -734,12 +734,26 @@ TOOL_SCHEMAS: List[ToolSchema] = [
         idempotent_hint=False,
     ),
 
-    # ── Tier 4: instrument — LOCAL-ONLY physical actuation ─────────────────────
-    # These dispatch inside the locally-running MCP server (see
-    # dispatch_instrument_tool in biomate_mcp_server.py). A robot lives on the
-    # lab's private LAN that the cloud backend cannot reach, but this stdio MCP
-    # server runs on the scientist's machine and can. They are `local_only` and
-    # therefore never advertised on ChatGPT / Open Claw / Skill / lite surfaces.
+    # ── Tier 4: instrument — LOCAL-ONLY lab systems ────────────────────────────
+    # Two kinds of tool live here, both dispatched inside the locally-running MCP
+    # server rather than proxied to the cloud backend:
+    #
+    #   a) physical actuation (OpenTrons) — see dispatch_instrument_tool in
+    #      biomate_mcp_server.py. A robot lives on the lab's private LAN that the
+    #      cloud backend cannot reach, but this stdio MCP server runs on the
+    #      scientist's machine and can.
+    #   b) ELN / LIMS of record (Benchling) — see dispatch_benchling_tool. The
+    #      Benchling tenant is on the public internet, so reachability is not the
+    #      constraint; *credentials* are. The tenant URL and API key are specific
+    #      to one lab and are read from this process's own environment
+    #      (BENCHLING_API_URL / BENCHLING_API_KEY), so the tools only make sense
+    #      where that environment belongs to the caller: the scientist's own
+    #      stdio MCP server, or a single-tenant on-prem deployment that opts in.
+    #      The multi-tenant cloud has no per-user Benchling credential store, so
+    #      these stay local_only until one exists (see docs/ + the PR).
+    #
+    # All of them are `local_only` and therefore never advertised on ChatGPT /
+    # Open Claw / Skill / lite surfaces.
     ToolSchema(
         name="list_instruments",
         tier="instrument",
@@ -840,6 +854,172 @@ TOOL_SCHEMAS: List[ToolSchema] = [
         title="Run Instrument Protocol",
         read_only_hint=False,
         destructive_hint=True,
+        idempotent_hint=False,
+        open_world_hint=True,
+        local_only=True,
+    ),
+    ToolSchema(
+        name="benchling_pull_samples",
+        tier="instrument",
+        description=(
+            "Pull samples from your lab's Benchling inventory and return them ready to feed "
+            "into a BioMate workflow. Use this when the user says things like 'pull my samples "
+            "from Benchling', 'screen the compounds in Benchling plate PLT-204', or 'run ADMET "
+            "on the compounds from my Benchling inventory'.\n\n"
+            "Searches by free text (name or barcode) and/or by sample schema, then maps each "
+            "sample's Benchling fields onto BioMate's compound input shape "
+            "(`benchling_id`, `name`, `smiles`, `batch`, `concentration_mM`, `plate_barcode`, `well`).\n\n"
+            "**Returns** `{samples, count, workflow_inputs, matched}`. Pass `workflow_inputs` "
+            "straight into `biomate_session(inputs=...)` or `run_workflow(params=...)`.\n\n"
+            "Requires the Benchling tenant and API key in this MCP server's environment "
+            "(`BENCHLING_API_URL`, `BENCHLING_API_KEY`). If they are unset the tool says so "
+            "and returns nothing — it never invents samples. A successful search that matched "
+            "nothing returns `matched: false` with an empty list, which is distinct from the "
+            "`BENCHLING_UNREACHABLE` / `BENCHLING_AUTH_FAILED` error codes."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": (
+                        "Free-text search over sample name and barcode (e.g. 'BM-104', "
+                        "'PLT-204', 'liver microsome batch 7'). Omit to list the inventory."
+                    ),
+                },
+                "schema_id": {
+                    "type": "string",
+                    "description": (
+                        "Benchling sample/entity schema ID to restrict the search to one sample "
+                        "type (e.g. only small molecules). Find it in Benchling's schema settings."
+                    ),
+                },
+                "limit": {
+                    "type": "integer",
+                    "default": 50,
+                    "description": "Maximum samples to return (1-500).",
+                },
+            },
+        },
+        backend_path="local:benchling/samples",
+        backend_method="GET",
+        title="Pull Samples from Benchling",
+        read_only_hint=True,
+        open_world_hint=True,
+        local_only=True,
+    ),
+    ToolSchema(
+        name="benchling_pull_entry",
+        tier="instrument",
+        description=(
+            "Read the experimental context out of a Benchling notebook entry (ELN) so a BioMate "
+            "run can be set up from what the scientist actually wrote down. Use this for 'what "
+            "does my Benchling entry say', 'set up the analysis described in entry etr-123', or "
+            "'find my Benchling entry about the June hERG study'.\n\n"
+            "Three modes:\n"
+            "• `entry_id` given — returns that entry's plain-text day notes plus its name, and "
+            "(with `sample_schema_id`) the matching sample inventory mapped to workflow inputs.\n"
+            "• `query` given — full-text search across entries; returns id + name + date so you "
+            "can call again with the chosen `entry_id`.\n"
+            "• neither — lists the most recent entries, labelled as such, so the user can pick one.\n\n"
+            "Requires `BENCHLING_API_URL` and `BENCHLING_API_KEY` in this MCP server's "
+            "environment; fails closed with those names if they are missing."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "entry_id": {
+                    "type": "string",
+                    "description": "Benchling entry ID (e.g. 'etr-a1b2c3'). Takes precedence over `query`.",
+                },
+                "query": {
+                    "type": "string",
+                    "description": "Full-text search over notebook entries when the entry ID is unknown.",
+                },
+                "sample_schema_id": {
+                    "type": "string",
+                    "description": (
+                        "With `entry_id`: also pull the inventory for this sample schema and map it "
+                        "to BioMate workflow inputs, so one call yields both context and inputs."
+                    ),
+                },
+                "limit": {
+                    "type": "integer",
+                    "default": 20,
+                    "description": "Maximum entries to return in search/list mode (1-100).",
+                },
+            },
+        },
+        backend_path="local:benchling/entry",
+        backend_method="GET",
+        title="Pull Benchling Notebook Entry",
+        read_only_hint=True,
+        open_world_hint=True,
+        local_only=True,
+    ),
+    ToolSchema(
+        name="benchling_push_results",
+        tier="instrument",
+        description=(
+            "Write a BioMate run's results back into Benchling as assay-result rows — closing the "
+            "loop so the ELN of record holds the computed numbers. Use this for 'write the results "
+            "back to Benchling', 'log these ADMET scores in Benchling', or 'attach the run to my "
+            "notebook entry'.\n\n"
+            "**Two-step guardrail, same as run_instrument_protocol.** Called with `confirm=false` "
+            "(the DEFAULT) it is a DRY RUN: it returns the exact rows and the exact Benchling field "
+            "names that WOULD be created, after applying `field_mapping`, and writes nothing. "
+            "Review the mapping — a wrong field name creates junk rows in a system of record — then "
+            "call again with `confirm=true` to create them.\n\n"
+            "`assay_schema_id` must be the Benchling assay-result schema ID these rows belong to "
+            "(from Benchling's schema settings); rows whose keys do not exist on that schema are "
+            "rejected by Benchling, which this tool reports as `BENCHLING_API_ERROR` rather than "
+            "pretending the write succeeded. Pass `entry_id` to link the rows to a notebook entry.\n\n"
+            "Requires `BENCHLING_API_URL` and `BENCHLING_API_KEY` in this MCP server's environment."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "assay_schema_id": {
+                    "type": "string",
+                    "description": "Benchling assay-result schema ID the rows are written against.",
+                },
+                "rows": {
+                    "type": "array",
+                    "description": (
+                        "Result rows as {field_name: value} objects — typically the rows of a BioMate "
+                        "output table (e.g. ranked_compounds.csv). Keys are Benchling field names "
+                        "after `field_mapping` is applied."
+                    ),
+                    "items": {"type": "object"},
+                },
+                "entry_id": {
+                    "type": "string",
+                    "description": "Optional Benchling notebook entry to link the created results to.",
+                },
+                "field_mapping": {
+                    "type": "object",
+                    "description": (
+                        "Rename BioMate output columns to Benchling schema fields, e.g. "
+                        "{\"composite_score\": \"BioMate_Score\", \"herg_ic50_um\": \"hERG_IC50\"}. "
+                        "Unmapped keys are sent unchanged."
+                    ),
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "MUST be true to actually create rows in Benchling. false (the default) "
+                        "returns a dry-run preview of the mapped rows and writes nothing."
+                    ),
+                },
+            },
+            "required": ["assay_schema_id", "rows"],
+        },
+        backend_path="local:benchling/assay_results",
+        backend_method="POST",
+        title="Write Results Back to Benchling",
+        read_only_hint=False,
+        destructive_hint=False,
         idempotent_hint=False,
         open_world_hint=True,
         local_only=True,

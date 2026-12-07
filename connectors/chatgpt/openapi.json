@@ -162,6 +162,87 @@
         ]
       }
     },
+    "/tools/identify_targets": {
+      "post": {
+        "operationId": "identify_targets",
+        "summary": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate.",
+        "description": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate. Returns targets ranked with confidence tiers (corroborated = AND-corroborated across >=2 channels; nominated = >=1) and per-channel provenance. Provide disease_id (an EFO/MONDO id, e.g. MONDO_0005105 = melanoma) to enable the genetics channel.",
+        "x-streaming": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Indication / what targets to find."
+                  },
+                  "disease_id": {
+                    "type": "string",
+                    "description": "EFO or MONDO id for the OpenTargets genetics channel (e.g. MONDO_0005105)."
+                  },
+                  "candidate_targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Optional gene symbols to score/seed."
+                  },
+                  "use_llm": {
+                    "type": "boolean",
+                    "description": "Add an LLM-reasoned evidence channel (default false).",
+                    "default": false
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "description": "Max targets to return (default 25).",
+                    "default": 25
+                  }
+                },
+                "required": [
+                  "query"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized \u2014 reauthorize via /oauth/authorize"
+          },
+          "402": {
+            "description": "Quota or billing gate triggered \u2014 see billing.biomate.ai"
+          },
+          "429": {
+            "description": "Rate limited \u2014 retry after the Retry-After header"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "BiomateOAuth": [
+              "runs:read",
+              "runs:write",
+              "workflows:search"
+            ]
+          }
+        ]
+      }
+    },
     "/tools/get_workflow_spec": {
       "post": {
         "operationId": "get_workflow_spec",

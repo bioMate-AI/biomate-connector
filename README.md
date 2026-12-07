@@ -81,7 +81,7 @@ python3 lab_instruments/instrument_watcher.py --config config.yaml
 
 ## The tools your assistant gets
 
-BioMate exposes **17 tools** across three tiers.
+BioMate exposes **22 cloud tools** across three tiers, plus a fourth tier of local-only lab-systems tools.
 
 ### Lite set (consumer surfaces — Claude.ai, ChatGPT GPT, Slack)
 
@@ -96,6 +96,28 @@ BioMate exposes **17 tools** across three tiers.
 Beyond the lite set, you get workflow primitives (`search_workflow`, `get_workflow_spec`, `run_workflow`, `get_run`, `cancel_run`, `list_runs`), output tools (`preview_file`, `analyze_results`, `explain_error`), database access (`query_database`), memory (`recall_memory`), and data connectors (`resolve_accession`, `browse_data`, `fetch_public_data`).
 
 See [`connectors/README.md`](connectors/README.md) for the full tool reference.
+
+### Lab systems (local-only — your own machine, or an on-prem server)
+
+A fourth tier runs *inside* your own MCP server instead of BioMate's cloud, because each tool needs something the cloud does not have: reach into your lab's private network, or your lab's own credentials.
+
+| Tool | What it does |
+|---|---|
+| `list_instruments`, `get_instrument_status`, `run_instrument_protocol` | Discover OpenTrons OT-2/Flex robots on your LAN and run a liquid-handling protocol. Dry-run unless you pass `confirm=true`. |
+| `benchling_pull_samples` | *"Pull my samples from Benchling"* — search your inventory and hand the compounds straight to `biomate_session`. |
+| `benchling_pull_entry` | Read a Benchling notebook entry (ELN) so a run can be set up from what you actually wrote down. |
+| `benchling_push_results` | *"Write the results back to Benchling"* — create assay-result rows from a run's output table. Dry-run unless you pass `confirm=true`. |
+
+The Benchling tools need two environment variables on the machine running the MCP server:
+
+```
+BENCHLING_API_URL=https://<your-org>.benchling.com
+BENCHLING_API_KEY=sk_...                 # a Benchling personal API key
+```
+
+BioMate neither stores nor proxies these — they are read from your own process on every call. If they are unset, the tools say exactly which variable to set and return nothing; they never guess at sample data, and "Benchling is unreachable" is reported as a different outcome from "nothing matched your search".
+
+This whole tier is hidden and uncallable on BioMate's multi-tenant cloud endpoint, and stays off on an on-prem deployment unless it sets `BIOMATE_MCP_ALLOW_LOCAL_TOOLS=1` and the token carries the `instruments:control` scope.
 
 ---
 

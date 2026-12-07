@@ -14,9 +14,17 @@ import pytest
 import remote_mcp.server as server_mod
 import tools_manifest
 from remote_mcp.identity import clear_identity, set_identity
-from remote_mcp.local_tools import check_instrument_host, grantable_scopes, local_only_tool_names
+from remote_mcp.local_tools import (
+    check_instrument_host,
+    grantable_scopes,
+    hostless_local_tool_names,
+    local_only_tool_names,
+)
 
 INSTRUMENT_TOOLS = {"list_instruments", "get_instrument_status", "run_instrument_protocol"}
+# Tier-4 ELN/LIMS tools: local-only for credential reasons, not reachability.
+BENCHLING_TOOLS = {"benchling_pull_samples", "benchling_pull_entry", "benchling_push_results"}
+LOCAL_TOOLS = INSTRUMENT_TOOLS | BENCHLING_TOOLS
 PROTOCOL = "metadata = {'apiLevel': '2.13'}\ndef run(ctx):\n    pass\n"
 
 
@@ -59,8 +67,13 @@ def _text(result) -> str:
     return " ".join(getattr(c, "text", "") for c in result.content)
 
 
-def test_manifest_local_only_set_is_the_instrument_tools():
-    assert local_only_tool_names() == INSTRUMENT_TOOLS
+def test_manifest_local_only_set_is_the_tier4_lab_tools():
+    assert local_only_tool_names() == LOCAL_TOOLS
+
+
+def test_only_benchling_tools_skip_the_host_check():
+    """The host-check bypass is exactly the Benchling set — never an instrument."""
+    assert hostless_local_tool_names() == BENCHLING_TOOLS
 
 
 def test_every_manifest_tool_has_a_scope():
@@ -69,9 +82,9 @@ def test_every_manifest_tool_has_a_scope():
 
 
 def test_local_tools_hidden_by_default_even_with_star(env):
-    assert not (server_mod.enabled_tool_names() & INSTRUMENT_TOOLS)
+    assert not (server_mod.enabled_tool_names() & LOCAL_TOOLS)
     listed = _list(server_mod.build_server())
-    assert "search_workflow" in listed and not (listed & INSTRUMENT_TOOLS)
+    assert "search_workflow" in listed and not (listed & LOCAL_TOOLS)
 
 
 def test_explicitly_listed_local_tool_still_hidden_and_uncallable(env):
@@ -86,7 +99,27 @@ def test_explicitly_listed_local_tool_still_hidden_and_uncallable(env):
 
 def test_onprem_flag_exposes_local_tools(env):
     env.setenv("BIOMATE_MCP_ALLOW_LOCAL_TOOLS", "1")
-    assert INSTRUMENT_TOOLS <= _list(server_mod.build_server())
+    assert LOCAL_TOOLS <= _list(server_mod.build_server())
+
+
+def test_benchling_tools_require_instruments_scope(env):
+    env.setenv("BIOMATE_MCP_ALLOW_LOCAL_TOOLS", "1")
+    res = _call(server_mod.build_server(), "benchling_pull_samples",
+                {"query": "BM-104"}, {"runs:read", "workflows:search"})
+    assert res.isError and "insufficient_scope" in _text(res)
+
+
+def test_benchling_pull_fails_closed_without_tenant_credentials(env):
+    """No tenant configured → a named-configuration error, never an empty list."""
+    env.setenv("BIOMATE_MCP_ALLOW_LOCAL_TOOLS", "1")
+    env.delenv("BENCHLING_API_URL", raising=False)
+    env.delenv("BENCHLING_API_KEY", raising=False)
+    res = _call(server_mod.build_server(), "benchling_pull_samples",
+                {"query": "BM-104"}, {"instruments:control"})
+    assert not res.isError, _text(res)
+    text = _text(res)
+    assert "BENCHLING_NOT_CONFIGURED" in text and "BENCHLING_API_URL" in text
+    assert '"matched": false' in text
 
 
 def test_instrument_tools_require_instruments_scope(env):

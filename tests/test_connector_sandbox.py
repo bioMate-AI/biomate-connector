@@ -128,6 +128,16 @@ VALID_SAMPLES: Dict[str, Dict[str, Any]] = {
     "list_instruments": {"ips": ["192.168.1.42"]},
     "get_instrument_status": {"robot_ip": "192.168.1.42", "run_id": "run-xyz"},
     "run_instrument_protocol": {"robot_ip": "192.168.1.42", "confirm": False},
+    "identify_targets": {"query": "EGFR-driven NSCLC", "top_k": 10},
+    "benchling_pull_samples": {"query": "PLT-204", "schema_id": "ts_small_molecule", "limit": 50},
+    "benchling_pull_entry": {"entry_id": "etr-a1b2c3", "sample_schema_id": "ts_small_molecule"},
+    "benchling_push_results": {
+        "assay_schema_id": "assaysch_admet",
+        "rows": [{"composite_score": 0.81}],
+        "field_mapping": {"composite_score": "BioMate_Score"},
+        "entry_id": "etr-a1b2c3",
+        "confirm": False,
+    },
 }
 
 
