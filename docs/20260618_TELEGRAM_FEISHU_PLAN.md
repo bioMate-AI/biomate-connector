@@ -46,7 +46,7 @@ exactly — do not invent a new architecture.
   `oauth-server/` is for ChatGPT/MCP browser surfaces only.
 - Sanitized language: this repo has had internal infra names (Galaxy / Nextflow /
   nf-core / AWS Batch) scrubbed (commit 5130f08) — keep docs surface-level
-  ("BioMate cloud", "2,455 indexed workflows"), do NOT reintroduce internal names.
+  ("BioMate cloud", "4,200+ indexed workflows"), do NOT reintroduce internal names.
 - Bilingual READMEs (`README.md` + `README.zh-CN.md`), matching wechat/.
 
 ## Work items

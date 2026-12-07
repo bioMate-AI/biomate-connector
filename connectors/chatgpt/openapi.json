@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BioMate Connector API",
-    "description": "Run bioinformatics, drug-discovery, and clinical workflows on BioMate's BioMate cloud infrastructure. Search 2,455 indexed workflows, execute on real compute, stream live progress, and retrieve structured findings + reports. Schema is generated from backend/lib/mcp/tools_manifest.py.",
+    "description": "Run bioinformatics, drug-discovery, and clinical workflows on BioMate's BioMate cloud infrastructure. Search 4,200+ indexed workflows, execute on real compute, stream live progress, and retrieve structured findings + reports. Schema is generated from backend/lib/mcp/tools_manifest.py.",
     "version": "2.0.0",
     "contact": {
       "name": "BioMate Support",
@@ -23,7 +23,7 @@
       "post": {
         "operationId": "biomate_session",
         "summary": "**Primary entry point \u2014 use this for 90% of requests.",
-        "description": "**Primary entry point \u2014 use this for 90% of requests.** Run a complete BioMate scientific session from a natural-language goal. BioMate selects the right workflow from 2,455 indexed pipelines, pre-fills parameters from your goal text, executes on BioMate cloud, handles QC gates with auto-loop remediation, and produces structured findings. While running, the tool streams real-time progress (phase started, step completed, QC gate, auto-loop remediation, finding) back to the host. Returns a final run summary, a deep link to the live results panel, and the report URL. \n\n**How to write the `goal` parameter** \u2014 plain English, one to three sentences:\n\u2022 Include the *what*: analysis type + subject (e.g. 'ADMET screening', 'RNA-seq DE', 'variant calling')\n\u2022 Include *data location*: inline SMILES/sequences, S3 paths, accession numbers, or upload first with upload_file\n\u2022 Include key *parameters* that matter: organism, library type, comparisons, thresholds\n\u2022 You can omit anything BioMate can infer (it will ask if genuinely ambiguous)\n\n**Good examples:**\n  'Screen aspirin (CC(=O)Oc1ccccc1C(=O)O) and caffeine (Cn1cnc2c1c(=O)n(c(=O)n2C)C) for hERG inhibition, CYP3A4, and oral bioavailability'\n  'RNA-seq differential expression on s3://lab-bucket/exp42/fastqs/ \u2014 human GRCh38, dUTP strand-specific, treated (n=3) vs control (n=3), FDR 0.05'\n  'Whole-genome variant calling on the uploaded FASTQ pair, GRCh38, GATK HaplotypeCaller, germline mode'\n  'Run homogeneous 3D refinement in CryoSPARC on s3://cryo/job042/, C2 symmetry, box size 256'\n  'Fetch GSE183947 from GEO and run the same RNA-seq pipeline'\n\nUse run_workflow instead when the user wants to call a specific workflow by ID with explicit parameter control.",
+        "description": "**Primary entry point \u2014 use this for 90% of requests.** Run a complete BioMate scientific session from a natural-language goal. BioMate selects the right workflow from 4,200+ indexed workflows, pre-fills parameters from your goal text, executes on BioMate cloud, handles QC gates with auto-loop remediation, and produces structured findings. While running, the tool streams real-time progress (phase started, step completed, QC gate, auto-loop remediation, finding) back to the host. Returns a final run summary, a deep link to the live results panel, and the report URL. \n\n**How to write the `goal` parameter** \u2014 plain English, one to three sentences:\n\u2022 Include the *what*: analysis type + subject (e.g. 'ADMET screening', 'RNA-seq DE', 'variant calling')\n\u2022 Include *data location*: inline SMILES/sequences, S3 paths, accession numbers, or upload first with upload_file\n\u2022 Include key *parameters* that matter: organism, library type, comparisons, thresholds\n\u2022 You can omit anything BioMate can infer (it will ask if genuinely ambiguous)\n\n**Good examples:**\n  'Screen aspirin (CC(=O)Oc1ccccc1C(=O)O) and caffeine (Cn1cnc2c1c(=O)n(c(=O)n2C)C) for hERG inhibition, CYP3A4, and oral bioavailability'\n  'RNA-seq differential expression on s3://lab-bucket/exp42/fastqs/ \u2014 human GRCh38, dUTP strand-specific, treated (n=3) vs control (n=3), FDR 0.05'\n  'Whole-genome variant calling on the uploaded FASTQ pair, GRCh38, GATK HaplotypeCaller, germline mode'\n  'Run homogeneous 3D refinement in CryoSPARC on s3://cryo/job042/, C2 symmetry, box size 256'\n  'Fetch GSE183947 from GEO and run the same RNA-seq pipeline'\n\nUse run_workflow instead when the user wants to call a specific workflow by ID with explicit parameter control.",
         "x-streaming": true,
         "requestBody": {
           "required": true,
@@ -96,8 +96,8 @@
     "/tools/search_workflow": {
       "post": {
         "operationId": "search_workflow",
-        "summary": "Search the BioMate workflow catalog (2,455 indexed workflows across 34 domains) by natural language.",
-        "description": "Search the BioMate workflow catalog (2,455 indexed workflows across 34 domains) by natural language. Returns ranked workflow cards with id, name, domain, one-line description, and estimated BioMate cloud cost. Use this when the user wants to pick a workflow explicitly; otherwise prefer biomate_session.",
+        "summary": "Search the BioMate workflow catalog (4,200+ indexed workflows across 42 biomedical domains) by natural language.",
+        "description": "Search the BioMate workflow catalog (4,200+ indexed workflows across 42 biomedical domains) by natural language. Returns ranked workflow cards with id, name, domain, one-line description, and estimated BioMate cloud cost. Use this when the user wants to pick a workflow explicitly; otherwise prefer biomate_session.",
         "x-streaming": false,
         "requestBody": {
           "required": true,
@@ -118,6 +118,87 @@
                   "domain": {
                     "type": "string",
                     "description": "Optional domain filter: transcriptomics, genomics, proteomics, drug_discovery, cryo_em, etc."
+                  }
+                },
+                "required": [
+                  "query"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized \u2014 reauthorize via /oauth/authorize"
+          },
+          "402": {
+            "description": "Quota or billing gate triggered \u2014 see billing.biomate.ai"
+          },
+          "429": {
+            "description": "Rate limited \u2014 retry after the Retry-After header"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "BiomateOAuth": [
+              "runs:read",
+              "runs:write",
+              "workflows:search"
+            ]
+          }
+        ]
+      }
+    },
+    "/tools/identify_targets": {
+      "post": {
+        "operationId": "identify_targets",
+        "summary": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate.",
+        "description": "Identify and rank candidate drug targets for a disease/indication by fusing multiple evidence channels (OpenTargets genetics, cached evidence tables, optional LLM reasoning) through a null-calibrated evidence gate. Returns targets ranked with confidence tiers (corroborated = AND-corroborated across >=2 channels; nominated = >=1) and per-channel provenance. Provide disease_id (an EFO/MONDO id, e.g. MONDO_0005105 = melanoma) to enable the genetics channel.",
+        "x-streaming": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Indication / what targets to find."
+                  },
+                  "disease_id": {
+                    "type": "string",
+                    "description": "EFO or MONDO id for the OpenTargets genetics channel (e.g. MONDO_0005105)."
+                  },
+                  "candidate_targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Optional gene symbols to score/seed."
+                  },
+                  "use_llm": {
+                    "type": "boolean",
+                    "description": "Add an LLM-reasoned evidence channel (default false).",
+                    "default": false
+                  },
+                  "top_k": {
+                    "type": "integer",
+                    "description": "Max targets to return (default 25).",
+                    "default": 25
                   }
                 },
                 "required": [
@@ -554,6 +635,120 @@
         ]
       }
     },
+    "/tools/get_quota": {
+      "post": {
+        "operationId": "get_quota",
+        "summary": "Return the user's plan limits and current usage percentage (credits/compute consumed this cycle).",
+        "description": "Return the user's plan limits and current usage percentage (credits/compute consumed this cycle).",
+        "x-streaming": false,
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized \u2014 reauthorize via /oauth/authorize"
+          },
+          "402": {
+            "description": "Quota or billing gate triggered \u2014 see billing.biomate.ai"
+          },
+          "429": {
+            "description": "Rate limited \u2014 retry after the Retry-After header"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "BiomateOAuth": [
+              "runs:read",
+              "runs:write",
+              "workflows:search"
+            ]
+          }
+        ]
+      }
+    },
+    "/tools/get_usage": {
+      "post": {
+        "operationId": "get_usage",
+        "summary": "Return the user's current-month usage/cost breakdown by category \u2014 LLM tokens, vCPU-hours, GPU-hours, storage.",
+        "description": "Return the user's current-month usage/cost breakdown by category \u2014 LLM tokens, vCPU-hours, GPU-hours, storage. period=history returns past months; period=cohort returns relative cost position.",
+        "x-streaming": false,
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "month",
+                      "history",
+                      "cohort"
+                    ],
+                    "default": "month"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized \u2014 reauthorize via /oauth/authorize"
+          },
+          "402": {
+            "description": "Quota or billing gate triggered \u2014 see billing.biomate.ai"
+          },
+          "429": {
+            "description": "Rate limited \u2014 retry after the Retry-After header"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "BiomateOAuth": [
+              "runs:read",
+              "runs:write",
+              "workflows:search"
+            ]
+          }
+        ]
+      }
+    },
     "/tools/preview_file": {
       "post": {
         "operationId": "preview_file",
@@ -569,7 +764,7 @@
                 "properties": {
                   "s3_key": {
                     "type": "string",
-                    "description": "S3 key (s3://bucket/path) from get_run output_files."
+                    "description": "The full s3_uri value (must start with 's3://') copied verbatim from a get_run output_files entry \u2014 e.g. 's3://bucket/path/file.json'. NOT a bare key; the s3:// prefix is required."
                   },
                   "run_id": {
                     "type": "string",
@@ -838,7 +1033,7 @@
       "post": {
         "operationId": "query_database",
         "summary": "Query a biological/chemical database by accession or name.",
-        "description": "Query a biological/chemical database by accession or name. Supported: uniprot, pdb, alphafold, ncbi_gene, dbsnp, clinvar, gnomad, kegg, reactome, chebi, chembl, hpo, string, pubmed.",
+        "description": "Query a biological/chemical database by accession or name. Use database='federated' to fan out across all sources simultaneously and merge results. Single-source options: uniprot, pdb, pdbe, alphafold, ncbi_gene, dbsnp, clinvar, gnomad, kegg, reactome, chebi, chembl, pubchem, bindingdb, pharos, hpo, string, pubmed.",
         "x-streaming": false,
         "requestBody": {
           "required": true,
@@ -849,9 +1044,12 @@
                 "properties": {
                   "database": {
                     "type": "string",
+                    "description": "Database to query. Use 'federated' to query all sources in parallel.",
                     "enum": [
+                      "federated",
                       "uniprot",
                       "pdb",
+                      "pdbe",
                       "alphafold",
                       "ncbi_gene",
                       "dbsnp",
@@ -861,18 +1059,43 @@
                       "reactome",
                       "chebi",
                       "chembl",
+                      "pubchem",
+                      "bindingdb",
+                      "pharos",
                       "hpo",
                       "string",
                       "pubmed"
-                    ]
+                    ],
+                    "default": "federated"
                   },
                   "query": {
                     "type": "string",
-                    "description": "Accession, gene symbol, or compound name."
+                    "description": "Accession, gene symbol, compound name, or free text."
+                  },
+                  "operation": {
+                    "type": "string",
+                    "description": "Search mode chosen from user intent: 'lookup' (by ID/name, default), 'similarity' (chembl/pubchem=chemical similarity over SMILES; pdb=sequence homologs over the whole PDB), or 'text' (keyword search).",
+                    "enum": [
+                      "lookup",
+                      "similarity",
+                      "text"
+                    ],
+                    "default": "lookup"
+                  },
+                  "entity_type": {
+                    "type": "string",
+                    "description": "Hint for federated routing: gene, protein, variant, compound, pathway, disease, or omit to auto-detect.",
+                    "enum": [
+                      "gene",
+                      "protein",
+                      "variant",
+                      "compound",
+                      "pathway",
+                      "disease"
+                    ]
                   }
                 },
                 "required": [
-                  "database",
                   "query"
                 ]
               }
@@ -1152,6 +1375,76 @@
                   "limit": {
                     "type": "integer",
                     "default": 5
+                  }
+                },
+                "required": [
+                  "query"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized \u2014 reauthorize via /oauth/authorize"
+          },
+          "402": {
+            "description": "Quota or billing gate triggered \u2014 see billing.biomate.ai"
+          },
+          "429": {
+            "description": "Rate limited \u2014 retry after the Retry-After header"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "BiomateOAuth": [
+              "runs:read",
+              "runs:write",
+              "workflows:search"
+            ]
+          }
+        ]
+      }
+    },
+    "/tools/search_literature": {
+      "post": {
+        "operationId": "search_literature",
+        "summary": "Search published scientific literature across PubMed, EuropePMC, Semantic Scholar, and OpenAlex.",
+        "description": "Search published scientific literature across PubMed, EuropePMC, Semantic Scholar, and OpenAlex. Uses an iterative depth-loop: starts broad, then drills into related topics until min_results are found or max_depth is reached. Returns ranked papers with title, authors, year, DOI, abstract snippet, and citation count. Best for: finding prior art, understanding a disease mechanism, locating validation datasets, or reviewing methods before running a workflow.",
+        "x-streaming": false,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Natural-language search query. Be specific: include organism, assay type, or drug name. E.g. 'DESeq2 bulk RNA-seq breast cancer ER+ 2020-2024'."
+                  },
+                  "max_depth": {
+                    "type": "integer",
+                    "default": 2,
+                    "description": "How many iterative refinement rounds to run (1\u20134). Higher = more thorough, slower."
+                  },
+                  "min_results": {
+                    "type": "integer",
+                    "default": 10,
+                    "description": "Stop when at least this many papers are found."
                   }
                 },
                 "required": [

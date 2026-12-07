@@ -35,7 +35,7 @@ That's it. The CLI opens your browser, runs OAuth 2.1 + PKCE against `https://bi
 After connecting, your AI assistant has access to BioMate's 14-tool MCP surface:
 
 - **`biomate_session`** — natural-language goal → streaming workflow run with phase/step/QC/findings events
-- **`search_workflow`** + **`get_workflow_spec`** — discover from 2,455 indexed workflows
+- **`search_workflow`** + **`get_workflow_spec`** — discover from 4,200+ indexed workflows
 - **`run_workflow`** + **`get_run`** + **`cancel_run`** — fine control
 - **`preview_file`**, **`export_report`**, **`recall_memory`**, **`upload_file`**, **`analyze_results`**, **`explain_error`**, **`query_database`**
 

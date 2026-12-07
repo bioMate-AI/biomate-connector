@@ -7,7 +7,7 @@ version: 2.0.0
 
 # BioMate Skill
 
-BioMate is a bioinformatics + drug-discovery platform with 2,455 indexed pipeline / Bioconductor workflows, auto-loop QC remediation, and a structured findings/methods report generator. This Skill wires BioMate's MCP server into Claude so the user can run real workflows from chat and watch progress stream inline.
+BioMate is a bioinformatics + drug-discovery platform with 4,200+ indexed workflow / Bioconductor workflows, auto-loop QC remediation, and a structured findings/methods report generator. This Skill wires BioMate's MCP server into Claude so the user can run real workflows from chat and watch progress stream inline.
 
 ## When to use this Skill
 

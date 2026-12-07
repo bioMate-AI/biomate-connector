@@ -33,7 +33,8 @@ import os
 import logging
 import time
 import threading
-from typing import Any, Dict, Generator, List, Optional
+from typing import Any, Dict, Generator, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import requests
 
@@ -281,6 +282,19 @@ class BioMateClient:
         except Exception as exc:
             return {**self._classify_exc(exc), "results": []}
 
+    def identify_targets(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            payload = {k: v for k, v in (args or {}).items() if v is not None}
+            r = self.session.post(
+                self._url("/api/target-id/identify"),
+                json=payload,
+                timeout=SEARCH_TIMEOUT,
+            )
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return {**self._classify_exc(exc), "targets": []}
+
     def run_workflow(self, workflow_id: str, params: dict, session_message: Optional[str] = None) -> Dict[str, Any]:
         # The backend's /api/workflows/execute expects a full `workflowDefinition`
         # object (NOT a bare {workflow_id, params}); for Nextflow workflows the
@@ -371,6 +385,53 @@ class BioMateClient:
         except Exception as exc:
             return {**self._classify_exc(exc), "database": database, "query": query}
 
+    def resolve_accession(self, accession: str) -> Dict[str, Any]:
+        try:
+            r = self.session.post(
+                self._url("/api/accession/resolve"),
+                json={"accession": accession},
+                timeout=20,
+            )
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return {**self._classify_exc(exc), "accession": accession}
+
+    # S3 workspace sources are browsed by prefix; public file sources by source+path.
+    _S3_SOURCES = frozenset({"biomate_workspace", "user_s3"})
+
+    def browse_data(self, source_id: str, path: Optional[str] = None) -> Dict[str, Any]:
+        try:
+            if source_id in self._S3_SOURCES:
+                r = self.session.get(
+                    self._url("/api/s3/browse"),
+                    params={"prefix": (path or "").lstrip("/")},
+                    timeout=20,
+                )
+            else:
+                params = {"source": source_id}
+                if path:
+                    params["path"] = path
+                r = self.session.get(self._url("/api/data/browse"), params=params, timeout=25)
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return {**self._classify_exc(exc), "source_id": source_id, "path": path}
+
+    def fetch_public_data(
+        self, source_id: str, remote_path: Optional[str] = None, url: Optional[str] = None
+    ) -> Dict[str, Any]:
+        try:
+            r = self.session.post(
+                self._url("/api/data/fetch"),
+                json={"source": source_id, "path": remote_path, "url": url},
+                timeout=60,
+            )
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return {**self._classify_exc(exc), "source_id": source_id}
+
     def search_literature(self, query: str, max_depth: int = 2, min_results: int = 10) -> Dict[str, Any]:
         try:
             r = self.session.post(
@@ -410,6 +471,30 @@ class BioMateClient:
             params["status"] = status
         try:
             r = self.session.get(self._url("/api/workflows/runs"), params=params, timeout=15)
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return self._classify_exc(exc)
+
+    def get_quota(self) -> Dict[str, Any]:
+        """Plan limits + current usage % for the authenticated user."""
+        try:
+            r = self.session.get(self._url("/api/billing/quota"), timeout=15)
+            r.raise_for_status()
+            return r.json()
+        except Exception as exc:
+            return self._classify_exc(exc)
+
+    def get_usage(self, period: str = "month") -> Dict[str, Any]:
+        """Usage/cost breakdown. period: 'month' (current-cycle breakdown),
+        'history' (past months), or 'cohort' (relative cost position)."""
+        path = {
+            "month": "/api/billing/usage",
+            "history": "/api/billing/usage/history",
+            "cohort": "/api/billing/usage/cohort",
+        }.get(period, "/api/billing/usage")
+        try:
+            r = self.session.get(self._url(path), timeout=15)
             r.raise_for_status()
             return r.json()
         except Exception as exc:
@@ -1278,6 +1363,484 @@ class WatchRunRunner(threading.Thread):
 # Tool dispatcher
 # ──────────────────────────────────────────────────────────────────────────────
 
+def _lab_instruments_on_path() -> None:
+    """Put the sibling lab_instruments package on sys.path for lazy imports."""
+    import sys
+    li = os.path.join(os.path.dirname(__file__), "..", "lab_instruments")
+    if li not in sys.path:
+        sys.path.insert(0, li)
+
+
+def _load_opentrons():
+    """Lazily import the OpenTrons connector from the sibling lab_instruments
+    package. Kept lazy so the MCP server has no hard dependency on lab-hardware
+    libraries unless an instrument tool is actually called."""
+    _lab_instruments_on_path()
+    from opentrons_connector import OpenTronsConnector  # type: ignore  # noqa: E402
+    return OpenTronsConnector
+
+
+def _load_benchling():
+    """Lazily import the Benchling connector (same rationale as _load_opentrons)."""
+    _lab_instruments_on_path()
+    from benchling_connector import BenchlingConnector  # type: ignore  # noqa: E402
+    return BenchlingConnector
+
+
+INSTRUMENT_TOOLS = frozenset(
+    {"list_instruments", "get_instrument_status", "run_instrument_protocol"}
+)
+
+
+def dispatch_instrument_tool(tool_name: str, args: Dict[str, Any]) -> Any:
+    """Local-only dispatch for lab-instrument tools.
+
+    These do NOT proxy to the cloud backend: a robot lives on the lab's private
+    LAN that the cloud cannot reach, but this MCP server runs locally and can.
+    `run_instrument_protocol` is guarded — confirm=false (the default) returns a
+    dry-run preview and NEVER actuates hardware.
+    """
+    OpenTronsConnector = _load_opentrons()
+
+    if tool_name == "list_instruments":
+        robots = OpenTronsConnector.discover(args.get("ips"))
+        out: List[Dict[str, Any]] = []
+        for r in robots:
+            try:
+                out.append({"robot_ip": r.robot_ip, **r.health_check()})
+            except Exception as e:  # unreachable mid-scan
+                out.append({"robot_ip": r.robot_ip, "error": str(e)})
+        return {"instruments": out, "count": len(out)}
+
+    robot_ip = args.get("robot_ip")
+    if not robot_ip:
+        raise ValueError("robot_ip is required")
+    conn = OpenTronsConnector(robot_ip)
+
+    if tool_name == "get_instrument_status":
+        return conn.get_run_status(args["run_id"])
+
+    if tool_name == "run_instrument_protocol":
+        code = args.get("protocol_code")
+        if not code and args.get("transfers"):
+            missing = [k for k in ("source_labware", "dest_labware") if not args.get(k)]
+            if missing:
+                raise ValueError(
+                    f"A `transfers` spec also requires {', '.join(missing)}."
+                )
+            code = OpenTronsConnector.generate_plate_transfer_protocol(
+                source_labware=args["source_labware"],
+                dest_labware=args["dest_labware"],
+                pipette=args.get("pipette", "p300_single_gen2"),
+                transfers=args["transfers"],
+            )
+        if not code:
+            raise ValueError(
+                "Provide either `protocol_code` or a `transfers` spec "
+                "(with source_labware and dest_labware)."
+            )
+        # Guardrail: dry-run is a pure offline preview (no hardware needed) so the
+        # protocol can be reviewed before any actuation. Reachability is verified
+        # only on the confirm=true path, immediately before actuating.
+        if not args.get("confirm", False):
+            return {
+                "dry_run": True,
+                "robot_ip": robot_ip,
+                "protocol_preview": code,
+                "message": (
+                    "DRY RUN — nothing was actuated. Review the protocol above, then call "
+                    "run_instrument_protocol again with confirm=true to physically run it."
+                ),
+            }
+        health = conn.health_check()  # verify reachable immediately before actuating
+        robot_name = health.get("name", robot_ip)
+        protocol_id = conn.upload_protocol(code, args.get("protocol_name", "biomate_protocol.py"))
+        run_id = conn.start_run(protocol_id)
+        return {
+            "robot": robot_name,
+            "robot_ip": robot_ip,
+            "protocol_id": protocol_id,
+            "run_id": run_id,
+            "status": "running",
+            "message": f"Protocol running on {robot_name}. Poll get_instrument_status with run_id={run_id}.",
+        }
+
+    raise ValueError(f"Unknown instrument tool: {tool_name}")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Benchling (ELN / LIMS of record) — local-only dispatch
+# ──────────────────────────────────────────────────────────────────────────────
+# Unlike a robot, a Benchling tenant is reachable from anywhere; what is *not*
+# shareable is the credential. The tenant URL and API key are read fresh from
+# THIS process's environment on every call — never from a shared store and never
+# from another user's record — which is exactly why these tools are local_only:
+# the only deployment where "the process environment" is the caller's own is the
+# scientist's stdio MCP server, or a single-tenant on-prem server that opts in
+# via BIOMATE_MCP_ALLOW_LOCAL_TOOLS.
+
+BENCHLING_TOOLS = frozenset(
+    {"benchling_pull_samples", "benchling_pull_entry", "benchling_push_results"}
+)
+
+# Empty result shape merged into every Benchling error return, so a failure is
+# never mistaken for "Benchling had nothing" by a caller reading the happy-path
+# keys. `matched` is False and `count` is 0, but `error`/`code` are always set.
+_BENCHLING_EMPTY_SHAPE: Dict[str, Dict[str, Any]] = {
+    "benchling_pull_samples": {"samples": [], "count": 0, "workflow_inputs": None, "matched": False},
+    "benchling_pull_entry": {"entries": [], "count": 0, "notebook_text": None, "matched": False},
+    "benchling_push_results": {"written": False, "created_count": 0},
+}
+
+_BENCHLING_SETUP_HELP = (
+    "Set BENCHLING_API_URL to your tenant (https://<your-org>.benchling.com) and "
+    "BENCHLING_API_KEY to a Benchling personal API key (starts with 'sk_') in the "
+    "environment of this BioMate MCP server, then restart it. BioMate does not hold "
+    "Benchling credentials on your behalf."
+)
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _benchling_not_configured(detail: str) -> Dict[str, Any]:
+    return {
+        "error": True,
+        "code": "BENCHLING_NOT_CONFIGURED",
+        "human_message": f"{detail} {_BENCHLING_SETUP_HELP}",
+        "debug": detail,
+    }
+
+
+def _benchling_config() -> Tuple[Optional[str], Optional[str], Optional[Dict[str, Any]]]:
+    """Resolve the Benchling tenant + API key from this process's environment.
+
+    Returns ``(api_url, api_key, error)``. Fails closed: when anything is missing
+    or unusable, ``error`` is a BENCHLING_NOT_CONFIGURED payload naming exactly
+    which variable to set, and no request is attempted.
+    """
+    api_url = (os.environ.get("BENCHLING_API_URL") or "").strip().rstrip("/")
+    api_key = (os.environ.get("BENCHLING_API_KEY") or "").strip()
+
+    if not api_url:
+        return None, None, _benchling_not_configured("BENCHLING_API_URL is not set.")
+    parsed = urlsplit(api_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None, None, _benchling_not_configured(
+            f"BENCHLING_API_URL ({api_url!r}) is not an http(s) URL with a hostname."
+        )
+    if parsed.scheme != "https" and parsed.hostname not in _LOOPBACK_HOSTS:
+        return None, None, _benchling_not_configured(
+            f"BENCHLING_API_URL ({api_url!r}) must use https — the API key is sent "
+            "on every request."
+        )
+    if not api_key:
+        detail = "BENCHLING_API_KEY is not set."
+        if os.environ.get("BENCHLING_CLIENT_ID") or os.environ.get("BENCHLING_CLIENT_SECRET"):
+            detail = (
+                "BENCHLING_CLIENT_ID / BENCHLING_CLIENT_SECRET are set but "
+                "BENCHLING_API_KEY is not. The bundled Benchling client authenticates "
+                "with a personal API key only — it does not yet perform the OAuth2 "
+                "client-credentials exchange."
+            )
+        return None, None, _benchling_not_configured(detail)
+
+    return api_url, api_key, None
+
+
+def _classify_benchling_exc(exc: Exception) -> Dict[str, Any]:
+    """Structured, honest failure codes for Benchling calls.
+
+    "Benchling could not be reached" and "Benchling said no" are deliberately
+    different codes from a successful search that matched nothing — the caller
+    must never report an outage as an empty inventory, or the reverse.
+    """
+    debug = str(exc)
+
+    if isinstance(exc, requests.exceptions.Timeout):
+        return {
+            "error": True,
+            "code": "BENCHLING_TIMEOUT",
+            "human_message": (
+                "Benchling did not respond in time. This is a connectivity problem, "
+                "not an empty result — do not assume there are no records."
+            ),
+            "debug": debug,
+        }
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return {
+            "error": True,
+            "code": "BENCHLING_UNREACHABLE",
+            "human_message": (
+                "Could not reach the Benchling tenant. Check BENCHLING_API_URL and that "
+                "this machine can reach it (VPN / firewall). This is a connectivity "
+                "problem, not an empty result."
+            ),
+            "debug": debug,
+        }
+
+    response = getattr(exc, "response", None)
+    if isinstance(exc, requests.exceptions.HTTPError) and response is not None:
+        status = response.status_code
+        if status in (401, 403):
+            return {
+                "error": True,
+                "code": "BENCHLING_AUTH_FAILED",
+                "human_message": (
+                    f"Benchling rejected the credentials (HTTP {status}). Check that "
+                    "BENCHLING_API_KEY is valid and that the Benchling user has access "
+                    "to the project. Nothing was read or written."
+                ),
+                "debug": debug,
+            }
+        if status == 404:
+            return {
+                "error": True,
+                "code": "BENCHLING_NOT_FOUND",
+                "human_message": (
+                    "Benchling has no record at that address (HTTP 404) — check the "
+                    "entry / schema ID. This is a bad identifier, not an empty search."
+                ),
+                "debug": debug,
+            }
+        if status == 429:
+            return {
+                "error": True,
+                "code": "BENCHLING_RATE_LIMITED",
+                "human_message": "Benchling is rate-limiting this tenant (HTTP 429). Retry shortly.",
+                "debug": debug,
+            }
+        return {
+            "error": True,
+            "code": "BENCHLING_API_ERROR",
+            "human_message": (
+                f"Benchling returned HTTP {status}. For a write, this usually means the "
+                "rows do not match the assay-result schema's fields. Nothing was committed."
+            ),
+            "debug": debug,
+        }
+
+    return {
+        "error": True,
+        "code": "BENCHLING_ERROR",
+        "human_message": f"The Benchling call failed: {debug[:300]}",
+        "debug": debug,
+    }
+
+
+def _clamp_int(value: Any, default: int, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
+
+
+def _benchling_entry_summary(entry: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "entry_id": entry.get("id"),
+        "name": entry.get("name"),
+        "created_at": entry.get("createdAt"),
+        "folder_id": entry.get("folderId"),
+        "web_url": entry.get("webURL"),
+    }
+
+
+def dispatch_benchling_tool(tool_name: str, args: Dict[str, Any]) -> Any:
+    """Local-only dispatch for the Benchling ELN/LIMS tools.
+
+    Pull: samples → workflow inputs, and notebook entries → experiment context.
+    Push: BioMate result rows → Benchling assay results, behind the same
+    confirm=false dry-run guardrail as run_instrument_protocol, because a wrong
+    field mapping writes junk into a system of record.
+    """
+    if tool_name not in BENCHLING_TOOLS:
+        raise ValueError(f"Unknown Benchling tool: {tool_name}")
+
+    args = args or {}
+    empty = dict(_BENCHLING_EMPTY_SHAPE[tool_name])
+
+    # ── Argument validation happens before any credential/network work so a
+    #    malformed call is reported as a caller error, not a Benchling failure.
+    assay_schema_id = ""
+    rows: List[Dict[str, Any]] = []
+    if tool_name == "benchling_push_results":
+        assay_schema_id = (args.get("assay_schema_id") or "").strip()
+        if not assay_schema_id:
+            raise ValueError(
+                "assay_schema_id is required — the Benchling assay-result schema the "
+                "rows are written against (find it in Benchling's schema settings)."
+            )
+        raw_rows = args.get("rows")
+        if not isinstance(raw_rows, list) or not raw_rows:
+            raise ValueError("rows must be a non-empty list of {field: value} objects.")
+        if not all(isinstance(r, dict) for r in raw_rows):
+            raise ValueError("every entry in rows must be an object of {field: value}.")
+        rows = raw_rows
+        mapping = args.get("field_mapping") or {}
+        if not isinstance(mapping, dict):
+            raise ValueError("field_mapping must be an object of {biomate_field: benchling_field}.")
+
+    api_url, api_key, config_error = _benchling_config()
+    if config_error is not None:
+        return {**empty, **config_error}
+
+    tenant = urlsplit(api_url).hostname
+    BenchlingConnector = _load_benchling()
+    try:
+        conn = BenchlingConnector(api_url=api_url, api_key=api_key)
+    except ValueError as exc:  # connector's own config guard
+        return {**empty, **_benchling_not_configured(str(exc))}
+
+    try:
+        if tool_name == "benchling_pull_samples":
+            limit = _clamp_int(args.get("limit"), 50, 1, 500)
+            query = (args.get("query") or "").strip()
+            schema_id = (args.get("schema_id") or "").strip() or None
+            if query:
+                samples = conn.search_samples(query, schema_id=schema_id)[:limit]
+            else:
+                samples = conn.list_samples(schema_id=schema_id, page_size=limit)
+            workflow_inputs = conn.samples_to_workflow_inputs(samples)
+            matched = bool(samples)
+            if matched:
+                message = (
+                    f"{len(samples)} sample(s) pulled from Benchling ({tenant}). Pass "
+                    "`workflow_inputs` into biomate_session(inputs=...) or "
+                    "run_workflow(params=...)."
+                )
+            else:
+                scope = f" matching {query!r}" if query else ""
+                message = (
+                    f"Benchling ({tenant}) answered successfully but has no samples{scope}"
+                    f"{f' in schema {schema_id}' if schema_id else ''}. "
+                    "This is an empty inventory result, NOT a connection or auth failure."
+                )
+            return {
+                "tenant": tenant,
+                "query": query or None,
+                "schema_id": schema_id,
+                "samples": samples,
+                "count": len(samples),
+                "workflow_inputs": workflow_inputs,
+                "matched": matched,
+                "message": message,
+            }
+
+        if tool_name == "benchling_pull_entry":
+            entry_id = (args.get("entry_id") or "").strip()
+            query = (args.get("query") or "").strip()
+            limit = _clamp_int(args.get("limit"), 20, 1, 100)
+
+            if entry_id:
+                sample_schema_id = (args.get("sample_schema_id") or "").strip() or None
+                pulled = conn.pull_workflow_inputs(
+                    entry_id=entry_id, sample_schema_id=sample_schema_id
+                )
+                notebook_text = pulled.get("notebook_text") or ""
+                note = (
+                    ""
+                    if notebook_text
+                    else " The entry exists but its day notes carry no extractable text."
+                )
+                return {
+                    "tenant": tenant,
+                    "mode": "entry",
+                    "entry_id": pulled.get("entry_id") or entry_id,
+                    "entry_name": pulled.get("entry_name"),
+                    "notebook_text": notebook_text,
+                    "workflow_inputs": pulled.get("compounds"),
+                    "matched": True,
+                    "message": f"Benchling entry {entry_id} read from {tenant}.{note}",
+                }
+
+            if query:
+                entries = conn.search_entries(query, page_size=limit)
+                mode = "search"
+                message = (
+                    f"{len(entries)} notebook entr{'y' if len(entries) == 1 else 'ies'} "
+                    f"matched {query!r}. Call again with entry_id to read one."
+                    if entries
+                    else (
+                        f"Benchling ({tenant}) answered successfully but no notebook entry "
+                        f"matched {query!r}. This is an empty search result, NOT a "
+                        "connection or auth failure."
+                    )
+                )
+            else:
+                entries = conn.list_entries(page_size=limit)
+                mode = "recent"
+                message = (
+                    f"No entry_id or query was given — these are the {len(entries)} most "
+                    "recent Benchling entries. Call again with entry_id to read one."
+                    if entries
+                    else (
+                        f"Benchling ({tenant}) answered successfully but this account can "
+                        "see no notebook entries. NOT a connection or auth failure."
+                    )
+                )
+            return {
+                "tenant": tenant,
+                "mode": mode,
+                "query": query or None,
+                "entries": [_benchling_entry_summary(e) for e in entries],
+                "count": len(entries),
+                "matched": bool(entries),
+                "message": message,
+            }
+
+        # benchling_push_results
+        entry_id = (args.get("entry_id") or "").strip() or None
+        mapping = args.get("field_mapping") or {}
+        mapped_rows = [{mapping.get(k, k): v for k, v in row.items()} for row in rows]
+        benchling_fields = sorted({k for row in mapped_rows for k in row})
+
+        if not args.get("confirm", False):
+            return {
+                "dry_run": True,
+                "written": False,
+                "tenant": tenant,
+                "assay_schema_id": assay_schema_id,
+                "entry_id": entry_id,
+                "row_count": len(mapped_rows),
+                "benchling_fields": benchling_fields,
+                "rows_preview": mapped_rows[:5],
+                "message": (
+                    "DRY RUN — nothing was written to Benchling. Review `benchling_fields` "
+                    f"against the fields on assay schema {assay_schema_id}; a name that does "
+                    "not exist on the schema will be rejected. Then call "
+                    "benchling_push_results again with confirm=true to create the rows."
+                ),
+            }
+
+        response = conn.push_workflow_outputs(
+            assay_schema_id=assay_schema_id,
+            result_rows=rows,
+            entry_id=entry_id,
+            field_mapping=mapping or None,
+        )
+        created = response.get("assayResults") if isinstance(response, dict) else None
+        created_count = len(created) if isinstance(created, list) else len(mapped_rows)
+        return {
+            "dry_run": False,
+            "written": True,
+            "tenant": tenant,
+            "assay_schema_id": assay_schema_id,
+            "entry_id": entry_id,
+            "row_count": len(mapped_rows),
+            "created_count": created_count,
+            "benchling_fields": benchling_fields,
+            "benchling_response": response,
+            "message": (
+                f"Wrote {created_count} assay result row(s) to Benchling schema "
+                f"{assay_schema_id} on {tenant}"
+                + (f", linked to entry {entry_id}." if entry_id else ".")
+            ),
+        }
+
+    except Exception as exc:
+        return {**empty, **_classify_benchling_exc(exc), "tenant": tenant}
+
+
 def dispatch_tool(client: BioMateClient, tool_name: str, args: Dict[str, Any]) -> Any:
     """Execute a non-streaming tool call. Returns JSON-serializable result.
 
@@ -1285,8 +1848,23 @@ def dispatch_tool(client: BioMateClient, tool_name: str, args: Dict[str, Any]) -
     dispatched via SessionRunner from handle_request — they do not flow
     through this function.
     """
+    # Local-only instrument tools dispatch inside this process (see
+    # dispatch_instrument_tool) — the cloud backend cannot reach a robot on the
+    # lab's private LAN.
+    if tool_name in INSTRUMENT_TOOLS:
+        return dispatch_instrument_tool(tool_name, args)
+
+    # Local-only Benchling tools likewise dispatch here (see
+    # dispatch_benchling_tool) — the tenant URL and API key belong to this
+    # process's environment, which is the caller's own.
+    if tool_name in BENCHLING_TOOLS:
+        return dispatch_benchling_tool(tool_name, args)
+
     if tool_name == "search_workflow":
         return client.search_workflow(query=args["query"], limit=int(args.get("limit", 5)))
+
+    if tool_name == "identify_targets":
+        return client.identify_targets(args)
 
     if tool_name == "get_workflow_spec":
         return client.get_workflow_spec(workflow_id=args["workflow_id"])
@@ -1312,6 +1890,12 @@ def dispatch_tool(client: BioMateClient, tool_name: str, args: Dict[str, Any]) -
             limit=int(args.get("limit", 10)),
             status=args.get("status", "all"),
         )
+
+    if tool_name == "get_quota":
+        return client.get_quota()
+
+    if tool_name == "get_usage":
+        return client.get_usage(args.get("period", "month"))
 
     if tool_name == "preview_file":
         return client.preview_file(
@@ -1351,6 +1935,19 @@ def dispatch_tool(client: BioMateClient, tool_name: str, args: Dict[str, Any]) -
             query=args["query"],
             max_depth=int(args.get("max_depth", 2)),
             min_results=int(args.get("min_results", 10)),
+        )
+
+    if tool_name == "resolve_accession":
+        return client.resolve_accession(accession=args["accession"])
+
+    if tool_name == "browse_data":
+        return client.browse_data(source_id=args["source_id"], path=args.get("path"))
+
+    if tool_name == "fetch_public_data":
+        return client.fetch_public_data(
+            source_id=args["source_id"],
+            remote_path=args.get("remote_path"),
+            url=args.get("url"),
         )
 
     if tool_name == "recall_memory":

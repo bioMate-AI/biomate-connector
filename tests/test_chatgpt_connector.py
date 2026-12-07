@@ -239,7 +239,7 @@ class TestGPT4Live(unittest.TestCase):
             "function": {
                 "name": "search_workflow",
                 "description": (
-                    "Search BioMate's catalog of 2,455 indexed workflows. "
+                    "Search BioMate's catalog of 4,200+ indexed workflows. "
                     "Use when the user wants to browse available workflows before running one."
                 ),
                 "parameters": {
