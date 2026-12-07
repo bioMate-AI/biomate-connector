@@ -93,7 +93,7 @@ SSE event sequence from `/api/open-claw/stream`:
 
 | Method | Path | Summary |
 |--------|------|---------|
-| `POST` | `/api/workflows/search` | Semantic search over 2,455-workflow database; returns ranked stubs |
+| `POST` | `/api/workflows/search` | Semantic search over 4,200+-workflow database; returns ranked stubs |
 | `POST` | `/api/workflows/execute` | Launch a Nextflow/Galaxy workflow on AWS Batch; returns `WorkflowRun` immediately (async) |
 
 ### Run Management

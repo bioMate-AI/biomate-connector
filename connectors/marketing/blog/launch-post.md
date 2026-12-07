@@ -12,7 +12,7 @@ If you've tried using an AI assistant for a bioinformatics task — RNA-seq, var
 
 That gap — between "tell me what to do" and "do it" — is BioMate.
 
-We've spent the last 14 months building an **execution engine**: 2,455 indexed workflows across 34 biological domains, 400+ community bioinformatics pipelines's drug-development and genomics pipelines, CryoSPARC, AlphaFold, OpenMM, GROMACS, AutoDock Vina, the Bioconductor ecosystem, and ~60 custom workflows for drug discovery (PBPK, BOIN, ADMET, IND §2.6.1 narrative generation, …). It runs on BioMate cloud (with GPU queues for the protein and cryo-EM workloads), with auto-loop QC gates that catch and try to remediate failures, and produces FDA-formatted methods reports for IND / CRO submissions.
+We've spent the last 14 months building an **execution engine**: 4,200+ indexed workflows across 42 biomedical domains, 400+ community bioinformatics pipelines's drug-development and genomics pipelines, CryoSPARC, AlphaFold, OpenMM, GROMACS, AutoDock Vina, the Bioconductor ecosystem, and ~60 custom workflows for drug discovery (PBPK, BOIN, ADMET, IND §2.6.1 narrative generation, …). It runs on BioMate cloud (with GPU queues for the protein and cryo-EM workloads), with auto-loop QC gates that catch and try to remediate failures, and produces FDA-formatted methods reports for IND / CRO submissions.
 
 Until today, you used it from `biomate.ai`. Today, you can use it from **wherever you already work**.
 

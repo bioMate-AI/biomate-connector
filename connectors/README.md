@@ -28,7 +28,7 @@ Connect once, then ask anywhere:
 
 > Look up UniProt P04637 and summarize cancer-associated mutations.
 
-Each prompt finds the right workflow from 2,455 indexed pipelines, fills required parameters, launches on BioMate cloud, and streams phase/step/QC/finding events back to your chat surface in real time.
+Each prompt finds the right workflow from 4,200+ indexed workflows, fills required parameters, launches on BioMate cloud, and streams phase/step/QC/finding events back to your chat surface in real time.
 
 ## Architecture
 
@@ -58,7 +58,7 @@ Each prompt finds the right workflow from 2,455 indexed pipelines, fills require
 
 | | Generic | BioMate |
 |---|---|---|
-| Workflow catalog | None | 2,455 indexed pipelines across 34 domains |
+| Workflow catalog | None | 4,200+ workflows across 42 biomedical domains |
 | Execution | Local sandbox | BioMate cloud with GPU support |
 | QC gates | None | ADMET hERG, RNA-seq STAR mapping %, CryoSPARC FSC 0.143 — automatic |
 | Auto-remediation | None | Auto-loop suggests + tries new params on gate failure |
