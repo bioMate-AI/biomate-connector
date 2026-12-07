@@ -96,7 +96,7 @@ def _build_mcp(host: str, port: int) -> FastMCP:
 
     @mcp.tool()
     async def search_workflow(query: str, limit: int = 5) -> Dict[str, Any]:
-        """Search the BioMate workflow catalog (2,455+ pipelines across 34 domains).
+        """Search the BioMate workflow catalog (4,200++ pipelines across 42 biomedical domains).
         Returns the best-matching workflow with its full definition, required and optional
         parameters, and scientific rationale."""
         return _client().search_workflow(query=query, limit=limit)

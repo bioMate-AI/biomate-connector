@@ -38,7 +38,7 @@ Reference: https://claude.com/docs/connectors/building/submission#submit-your-co
 >
 > Ask in plain English ("RNA-seq differential expression on these FASTQs, human
 > GRCh38, treated vs control" or "screen these SMILES for hERG and CYP3A4") and
-> BioMate selects the right pipeline from 2,455 indexed workflows across 34
+> BioMate selects the right pipeline from 4,200+ indexed workflows across 42 biomedical domains
 > domains, pre-fills parameters from your goal, executes on AWS Batch/GPU, runs QC
 > gates with auto-loop remediation, and streams live progress back into your chat.
 > You get structured findings, previewable outputs, and publication-ready reports

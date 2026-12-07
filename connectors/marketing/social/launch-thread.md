@@ -16,7 +16,7 @@ AI assistants today can *write code* about bioinformatics.
 
 They can't run it.
 
-They can't pick the right workflow from 2,455 indexed pipelines, fill the params, submit to BioMate cloud, stream phase + QC + finding events back, and hand you a methods PDF.
+They can't pick the right workflow from 4,200+ indexed workflows, fill the params, submit to BioMate cloud, stream phase + QC + finding events back, and hand you a methods PDF.
 
 BioMate can. Now from anywhere.
 
@@ -80,7 +80,7 @@ One OAuth flow. Same MCP tool surface across surfaces. Six places to call it fro
 
 Slack is in pilot with 3 labs.
 
-The difference from a generic "AI for science" tool: BioMate doesn't write you a pipeline config and stop. It picks the right workflow from 2,455 indexed pipelines, fills the parameters, submits to the execution engine, streams progress back, runs QC gates, and produces an IND/CRO-ready methods PDF.
+The difference from a generic "AI for science" tool: BioMate doesn't write you a pipeline config and stop. It picks the right workflow from 4,200+ indexed workflows, fills the parameters, submits to the execution engine, streams progress back, runs QC gates, and produces an IND/CRO-ready methods PDF.
 
 Install in 30 seconds:
 `npx @biomate/connect claude-code`
@@ -98,7 +98,7 @@ Code: github.com/bioMate-AI/biomate-connectors
 
 Hey HN — we just shipped a set of MCP-based connectors that let you run real bioinformatics workflows (RNA-seq/WGS, CryoSPARC, AlphaFold, ADMET, PBPK) from Claude Code, Claude Desktop, Cursor, Codex CLI, ChatGPT (Custom GPT Action), and WeChat.
 
-We built BioMate over the last 14 months as an execution engine — 2,455 indexed workflows across 34 biological domains, running on BioMate cloud with GPU queues, auto-loop QC gates, and FDA-formatted methods report generation. Until today the only way to use it was biomate.ai. Today we're opening it up to anywhere you already work.
+We built BioMate over the last 14 months as an execution engine — 4,200+ indexed workflows across 42 biomedical domains, running on BioMate cloud with GPU queues, auto-loop QC gates, and FDA-formatted methods report generation. Until today the only way to use it was biomate.ai. Today we're opening it up to anywhere you already work.
 
 A few things that turned out tricky and we'd love feedback on:
 
@@ -154,7 +154,7 @@ Happy to answer questions about anything — especially the hard parts of mappin
 
 通用 AI 助手只能告诉你*怎么*跑 ADMET 筛选 —— 写一段 pipeline config，然后停在那里。
 
-BioMate **直接帮你跑**。从 2,455 个索引流程里挑出对应的一个，自动填参数，提交到 BioMate cloud，实时流式返回 phase + QC + finding 事件，最后给你一份方法学报告 PDF。
+BioMate **直接帮你跑**。从 4,200+ 个索引流程里挑出对应的一个，自动填参数，提交到 BioMate cloud，实时流式返回 phase + QC + finding 事件，最后给你一份方法学报告 PDF。
 
 **安全？**
 

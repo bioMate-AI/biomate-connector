@@ -12,7 +12,7 @@ Run a complete BioMate scientific session from a natural-language goal. BioMate 
 
 ### `search_workflow`
 
-Search the BioMate workflow catalog (2,455 indexed workflows across 34 domains) by natural language. Returns ranked workflow cards with id, name, domain, one-line description, and estimated BioMate cloud cost. Use this when the user wants to pick a workflow explicitly; otherwise prefer biomate_session.
+Search the BioMate workflow catalog (4,200+ indexed workflows across 42 biomedical domains) by natural language. Returns ranked workflow cards with id, name, domain, one-line description, and estimated BioMate cloud cost. Use this when the user wants to pick a workflow explicitly; otherwise prefer biomate_session.
 
 **Required:** `query`
 

@@ -91,7 +91,7 @@ TOOL_SCHEMAS: List[ToolSchema] = [
         description=(
             "**Primary entry point — use this for 90% of requests.** "
             "Run a complete BioMate scientific session from a natural-language goal. "
-            "BioMate selects the right workflow from 2,455 indexed pipelines, "
+            "BioMate selects the right workflow from 4,200+ indexed workflows, "
             "pre-fills parameters from your goal text, executes on BioMate cloud, "
             "handles QC gates with auto-loop remediation, and produces structured findings. "
             "While running, the tool streams real-time progress (phase started, step completed, "
@@ -173,7 +173,7 @@ TOOL_SCHEMAS: List[ToolSchema] = [
         name="search_workflow",
         tier="workflow",
         description=(
-            "Search the BioMate workflow catalog (2,455 indexed workflows across 34 domains) "
+            "Search the BioMate workflow catalog (4,200+ indexed workflows across 42 biomedical domains) "
             "by natural language. Returns ranked workflow cards with id, name, domain, "
             "one-line description, and estimated BioMate cloud cost. Use this when the user "
             "wants to pick a workflow explicitly; otherwise prefer biomate_session."
@@ -1032,7 +1032,7 @@ def to_openapi() -> Dict[str, Any]:
             "title": "BioMate Connector API",
             "description": (
                 "Run bioinformatics, drug-discovery, and clinical workflows on BioMate's "
-                "BioMate cloud infrastructure. Search 2,455 indexed workflows, execute on real "
+                "BioMate cloud infrastructure. Search 4,200+ indexed workflows, execute on real "
                 "compute, stream live progress, and retrieve structured findings + reports. "
                 "Schema is generated from backend/lib/mcp/tools_manifest.py."
             ),
